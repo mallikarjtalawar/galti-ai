@@ -1,69 +1,209 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+import { ResultView } from "@/components/ResultView";
+import { ToneSwitch } from "@/components/ToneSwitch";
+import { saveCheck } from "@/lib/db";
+import { MAX_CHARS, type CheckResult, type Mode } from "@/lib/schema";
+
+const EXAMPLES: Record<Mode, string[]> = {
+  english: [
+    "Kindly do the needful and revert back by EOD.",
+    "I am having one doubt regarding the new feature, can we discuss tomorrow?",
+    "Yesterday I have completed the task and pushed the code in main branch.",
+  ],
+  hinglish: [
+    "kal tak ho jayega, thoda delay hua because of testing",
+    "sir mujhe thoda time chahiye, abhi build fail ho raha hai",
+    "meeting thodi der se start karte hain, client abhi join nahi hua",
+  ],
+};
+
+const MODES: Record<Mode, { label: string; placeholder: string; button: string; busy: string }> = {
+  english: {
+    label: "English",
+    placeholder: "Write or paste your message here…",
+    button: "Check my English",
+    busy: "Checking…",
+  },
+  hinglish: {
+    label: "Hinglish",
+    placeholder: "Type the way you think, e.g. kal tak ho jayega…",
+    button: "Turn into English",
+    busy: "Translating…",
+  },
+};
+
+export default function FixPage() {
+  const [mode, setMode] = useState<Mode>("english");
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<(CheckResult & { input: string; mode: Mode }) | null>(null);
+
+  async function check() {
+    const input = text.trim();
+    if (!input || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: input, mode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      setResult({ ...data, input, mode });
+      // On phones, bring the result into view.
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        setTimeout(() => {
+          document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 150);
+      }
+      try {
+        await saveCheck(input, { ...data, source: mode === "hinglish" ? "hinglish" : "write" });
+      } catch (e) {
+        console.error("Could not save to history", e);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+      {/* Left: write */}
+      <div className="lg:sticky lg:top-10 lg:self-start">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight lg:text-4xl">
+          Write it your way.
+          <br />
+          We&apos;ll mark the galtis.
+        </h1>
+        <p className="mt-2 max-w-md text-[15px] text-muted lg:text-base">
+          {mode === "english"
+            ? "Every correction comes with a one-line reason, so you don't repeat it."
+            : "Type in Hinglish and get natural English, phrase by phrase."}
+        </p>
+
+        <div role="tablist" aria-label="Input language" className="relative mt-5 inline-grid grid-cols-2 rounded-full bg-sunken p-1">
+          <span
+            aria-hidden
+            className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-raised shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ transform: `translateX(${mode === "english" ? 0 : 100}%)` }}
+          />
+          {(Object.keys(MODES) as Mode[]).map((m) => (
+            <button
+              key={m}
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => {
+                setMode(m);
+                setError(null);
+              }}
+              className={`relative rounded-full px-5 py-1.5 text-sm font-semibold transition-colors ${
+                mode === m ? "text-ink" : "text-muted"
+              }`}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              {MODES[m].label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 rounded-3xl border border-line bg-surface shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-ballpoint/60 focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ballpoint)_18%,transparent)]">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) check();
+            }}
+            placeholder={MODES[mode].placeholder}
+            rows={6}
+            className="block min-h-44 w-full resize-none rounded-t-3xl bg-transparent px-5 pt-4 text-[17px] leading-relaxed outline-none placeholder:text-muted/60 lg:min-h-60 lg:text-lg"
+            aria-label="Your text"
+          />
+          <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-2">
+            <span className="text-xs tabular-nums text-muted">
+              {text.length} / {MAX_CHARS}
+              <span className="hidden lg:inline"> · Ctrl/⌘ + Enter</span>
+            </span>
+            <div className="flex items-center gap-1">
+              {text && (
+                <button
+                  onClick={() => {
+                    setText("");
+                    setResult(null);
+                    setError(null);
+                  }}
+                  className="btn text-muted hover:text-ink"
+                >
+                  Clear
+                </button>
+              )}
+              <button onClick={check} disabled={!text.trim() || loading} className="btn-pen">
+                {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+                {loading ? MODES[mode].busy : MODES[mode].button}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {!text && (
+          <div className="mt-5">
+            <p className="label">Or try one of these</p>
+            <div className="mt-2 flex flex-col gap-2">
+              {EXAMPLES[mode].map((ex, i) => (
+                <button
+                  key={ex}
+                  onClick={() => setText(ex)}
+                  className="rise rounded-2xl border border-dashed border-line px-4 py-3 text-left text-[15px] text-muted transition-colors hover:border-ink/40 hover:bg-surface hover:text-ink"
+                  style={{ "--d": `${i * 0.05}s` } as React.CSSProperties}
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Right: result */}
+      <div id="result" className="scroll-mt-20 space-y-4 lg:pt-2">
+        {error && (
+          <p role="alert" className="shake rounded-2xl border border-pen/30 bg-pen-soft p-4 text-[15px] text-pen">
+            {error}
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        )}
+
+        {loading && !result && (
+          <div className="panel space-y-3 p-6" aria-hidden>
+            <div className="loading-line h-5 w-10/12 rounded-full" />
+            <div className="loading-line h-5 w-9/12 rounded-full" />
+            <div className="loading-line h-5 w-6/12 rounded-full" />
+          </div>
+        )}
+
+        {result ? (
+          <div key={result.input + result.corrected} className={`space-y-4 ${loading ? "opacity-50" : ""} transition-opacity`}>
+            <ResultView {...result} hideDiff={result.mode === "hinglish"} />
+            <ToneSwitch key={result.corrected} text={result.corrected} />
+          </div>
+        ) : (
+          !loading && (
+            <div className="hidden h-full min-h-96 flex-col items-center justify-center rounded-3xl border-2 border-dashed border-line p-10 text-center lg:flex">
+              <p className="font-hand text-4xl font-bold text-pen/80">
+                <span className="strike" style={{ animation: "none" }}>
+                  revert back
+                </span>{" "}
+                reply
+              </p>
+              <p className="mt-4 max-w-xs text-muted">Your corrections appear here, with the reason for each one.</p>
+            </div>
+          )
+        )}
+      </div>
     </div>
   );
 }

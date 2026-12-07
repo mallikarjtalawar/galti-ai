@@ -1,26 +1,231 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------
+   Galti design tokens
+   Idea: a teacher's red pen. Quiet cool-grey UI;
+   the red-pen corrections are the only loud thing.
+------------------------------------------------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --bg: #f2f4f8;          /* app background, cool grey */
+  --surface: #ffffff;     /* panels */
+  --sunken: #e9edf4;      /* tracks, chips */
+  --raised: #ffffff;      /* selected pill on a track */
+  --ink: #161a23;         /* text */
+  --muted: #5d6577;       /* secondary text */
+  --line: #dde3ec;        /* borders */
+  --pen: #d42a2a;         /* teacher's red pen */
+  --pen-soft: #fde9e7;
+  --ok: #137a57;          /* correct */
+  --ok-soft: #e2f4ec;
+  --ballpoint: #2f4fb3;   /* blue pen: focus rings */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #0e121b;
+    --surface: #161b27;
+    --sunken: #1e2533;
+    --raised: #323b4f;
+    --ink: #e9ecf2;
+    --muted: #97a0b3;
+    --line: #283041;
+    --pen: #ff5f57;
+    --pen-soft: #3a1c1d;
+    --ok: #4cc79a;
+    --ok-soft: #143128;
+    --ballpoint: #8aa4ff;
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-pen: var(--pen);
+  --color-pen-soft: var(--pen-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ballpoint: var(--ballpoint);
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-hand: "Caveat Variable", "Segoe Print", "Bradley Hand", cursive;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+/* Keyboard focus ring for buttons and links. Text fields style their own focus. */
+:focus-visible:not(textarea):not(input) {
+  outline: 2px solid var(--ballpoint);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---------- Red-pen corrections ---------- */
+/* Wrong words: a red line is drawn across them. */
+.strike {
+  background-image: linear-gradient(var(--pen), var(--pen));
+  background-repeat: no-repeat;
+  background-position: 0 58%;
+  background-size: 100% 2px;
+  color: color-mix(in oklab, var(--ink) 55%, transparent);
+  animation: pen-strike 0.38s cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation-delay: var(--d, 0s);
+}
+/* Fixes: written in by hand, revealed left to right. */
+.handfix {
+  font-family: var(--font-hand);
+  font-weight: 600;
+  font-size: 1.3em;
+  line-height: 1;
+  color: var(--pen);
+  display: inline-block;
+  padding-right: 0.12em;
+  animation: pen-write 0.55s cubic-bezier(0.33, 1, 0.68, 1) both;
+  animation-delay: calc(var(--d, 0s) + 0.3s);
+}
+
+@keyframes pen-strike {
+  from { background-size: 0% 2px; }
+  to { background-size: 100% 2px; }
+}
+@keyframes pen-write {
+  /* negative insets so the slanted handwriting is never cut off */
+  from { clip-path: inset(-0.3em 100% -0.3em -0.3em); opacity: 0.4; }
+  to { clip-path: inset(-0.3em -0.4em -0.3em -0.3em); opacity: 1; }
+}
+
+/* ---------- Small motion vocabulary ---------- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+.shake { animation: shake 0.4s ease-in-out; }
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+.pop { animation: pop 0.35s ease-out; }
+
+@keyframes ring {
+  from { transform: scale(1); opacity: 0.45; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+.ring { animation: ring 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.ring-2 { animation-delay: 0.8s; }
+
+@keyframes flicker {
+  0%, 100% { transform: rotate(-3deg) scale(1); }
+  50% { transform: rotate(3deg) scale(1.06); }
+}
+.flame { display: inline-block; transform-origin: 50% 90%; animation: flicker 2.4s ease-in-out infinite; }
+
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.grow-x { transform-origin: left; animation: grow-x 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--d, 0s); }
+
+/* Hand-drawn check mark: the stroke draws itself */
+@keyframes draw {
+  from { stroke-dashoffset: var(--len, 40); }
+  to { stroke-dashoffset: 0; }
+}
+.draw {
+  stroke-dasharray: var(--len, 40);
+  stroke-dashoffset: var(--len, 40);
+  animation: draw 0.45s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+.cell-in {
+  animation: fade-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+/* Bottom sheet (phones) / dialog (desktop) */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sheet { animation: sheet-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (min-width: 1024px) {
+  .sheet { animation: dialog-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+.backdrop { animation: backdrop-in 0.25s ease-out both; }
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.loading-line {
+  background: linear-gradient(90deg, var(--sunken) 25%, var(--line) 50%, var(--sunken) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Simple building blocks ---------- */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-[transform,background-color,opacity,filter] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40;
+}
+@utility btn-pen {
+  @apply btn bg-pen text-white hover:brightness-110 disabled:bg-sunken disabled:text-muted disabled:opacity-100;
+}
+@utility btn-ink {
+  @apply btn bg-ink text-surface hover:opacity-90;
+}
+@utility btn-ghost {
+  @apply btn border border-line bg-surface text-ink hover:bg-sunken;
+}
+@utility panel {
+  @apply rounded-3xl border border-line bg-surface;
+}
+@utility label {
+  @apply text-sm font-semibold text-muted;
 }

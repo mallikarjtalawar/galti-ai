@@ -1,0 +1,285 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SpeakResultView } from "@/components/SpeakResultView";
+import { StreakBadge } from "@/components/StreakBadge";
+import { TopicSheet } from "@/components/TopicSheet";
+import { ListIcon, MicIcon, ShuffleIcon, StopIcon } from "@/components/Icons";
+import { saveCheck } from "@/lib/db";
+import { ALL_TOPICS, TOPIC_GROUPS, topicOfTheDay } from "@/lib/questions";
+import type { SpeakResult } from "@/lib/schema";
+import { LEVEL_BARS, useRecorder } from "@/lib/use-recorder";
+
+const MAX_SECONDS = 60;
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+export default function SpeakPage() {
+  // Picked after mount: "today" depends on the visitor's clock, so it can't be prerendered.
+  const [topic, setTopic] = useState("");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the clock once on mount
+    setTopic(topicOfTheDay());
+  }, []);
+  const group = TOPIC_GROUPS.find((g) => (g.topics as readonly string[]).includes(topic))?.name ?? "Your topic";
+
+  const rec = useRecorder(MAX_SECONDS);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<(SpeakResult & { seconds: number }) | null>(null);
+
+  const busy = rec.state === "recording" || analyzing;
+
+  function changeTopic(t: string) {
+    setTopic(t);
+    reset();
+  }
+
+  function shuffle() {
+    const others = ALL_TOPICS.filter((t) => t !== topic);
+    changeTopic(others[Math.floor(Math.random() * others.length)]);
+  }
+
+  function reset() {
+    rec.reset();
+    setResult(null);
+    setError(null);
+  }
+
+  async function submit() {
+    if (!rec.blob) return;
+    if (rec.seconds < 3) {
+      setError("That was very short. Try speaking for at least 15 to 20 seconds.");
+      return;
+    }
+    setAnalyzing(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      const ext = rec.blob.type.includes("mp4") ? "mp4" : rec.blob.type.includes("ogg") ? "ogg" : "webm";
+      form.append("audio", rec.blob, `answer.${ext}`);
+      form.append("question", topic);
+      const res = await fetch("/api/speak", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      if (!data.transcript?.trim()) throw new Error("No speech was picked up. Move closer to the mic and try again.");
+      setResult({ ...data, seconds: rec.seconds });
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        setTimeout(() => {
+          document.getElementById("speak-result")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 150);
+      }
+      try {
+        await saveCheck(data.transcript, {
+          corrected: data.corrected,
+          changes: data.changes,
+          tip: data.tip,
+          source: "speak",
+          question: topic,
+          fillers: data.fillers,
+          fluent: data.fluent,
+          feedback: data.feedback,
+        });
+      } catch (e) {
+        console.error("Could not save", e);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,10fr)] lg:gap-10">
+      {/* ---------------- Stage: topic + recorder ---------------- */}
+      <div className="space-y-4 lg:sticky lg:top-10 lg:self-start">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight lg:text-4xl">Speak</h1>
+            <p className="mt-1 text-[15px] text-muted">Talk for up to a minute. Get feedback on how you said it.</p>
+          </div>
+        </div>
+
+        <section className="panel overflow-hidden">
+          {/* Topic */}
+          <div className="p-5 pb-4 lg:p-7 lg:pb-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full bg-pen-soft px-3 py-1 text-xs font-semibold text-pen">{group}</span>
+              <div className={`flex gap-1 transition-opacity ${busy ? "pointer-events-none opacity-30" : ""}`}>
+                <button
+                  onClick={shuffle}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
+                  aria-label="Random topic"
+                >
+                  <ShuffleIcon /> <span className="hidden sm:inline">Shuffle</span>
+                </button>
+                <button
+                  onClick={() => setSheetOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-sunken px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
+                >
+                  <ListIcon /> Topics
+                </button>
+              </div>
+            </div>
+            <p key={topic} className="rise mt-4 min-h-[4.5rem] text-2xl font-bold leading-snug tracking-tight lg:min-h-24 lg:text-[1.9rem]">
+              {topic}
+            </p>
+          </div>
+
+          {/* Recorder */}
+          <div className="border-t border-line bg-sunken/40 px-5 pb-6 pt-5 lg:px-7 lg:pb-8">
+            <Waveform levels={rec.levels} active={rec.state === "recording"} thinking={analyzing} />
+
+            {rec.state === "idle" && !result && (
+              <div className="mt-5 flex flex-col items-center gap-3">
+                <button
+                  onClick={rec.start}
+                  aria-label="Start recording"
+                  className="group relative flex h-20 w-20 items-center justify-center rounded-full bg-pen text-white shadow-[0_12px_32px_-10px_var(--pen)] transition-transform hover:scale-105 active:scale-95"
+                >
+                  <span className="ring absolute inset-0 rounded-full bg-pen opacity-0 group-hover:opacity-100" />
+                  <MicIcon width={32} height={32} className="relative" />
+                </button>
+                <p className="text-sm text-muted">Tap and start talking. Aim for 30 to 60 seconds.</p>
+              </div>
+            )}
+
+            {rec.state === "recording" && (
+              <div className="mt-5 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-3xl font-bold tabular-nums">{fmtTime(rec.seconds)}</p>
+                  <p className="text-sm text-muted">
+                    {MAX_SECONDS - rec.seconds <= 10 ? `Stops in ${MAX_SECONDS - rec.seconds}s` : `of ${fmtTime(MAX_SECONDS)}`}
+                  </p>
+                </div>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                  <div
+                    className="h-full rounded-full bg-pen transition-[width] duration-300 ease-linear"
+                    style={{ width: `${(rec.seconds / MAX_SECONDS) * 100}%` }}
+                  />
+                </div>
+                <button onClick={rec.stop} className="btn-ink gap-2 px-5 py-3">
+                  <StopIcon width={16} height={16} className="text-pen" /> Done
+                </button>
+              </div>
+            )}
+
+            {rec.state === "recorded" && rec.url && !result && (
+              <div className="rise mt-5 space-y-4">
+                <audio src={rec.url} controls className="h-10 w-full" />
+                <div className="flex gap-3">
+                  <button onClick={reset} disabled={analyzing} className="btn-ghost flex-1 py-3">
+                    Record again
+                  </button>
+                  <button onClick={submit} disabled={analyzing} className="btn-pen flex-[2] py-3 text-base">
+                    {analyzing && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+                    {analyzing ? "Listening to you…" : "Get feedback"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {result && (
+              <div className="mt-5 flex gap-3">
+                <button onClick={reset} className="btn-pen flex-1 py-3">
+                  Try again
+                </button>
+                <button onClick={shuffle} className="btn-ghost flex-1 py-3">
+                  New topic
+                </button>
+              </div>
+            )}
+
+            {rec.error && <p className="mt-4 text-center text-sm text-pen">{rec.error}</p>}
+          </div>
+        </section>
+
+        {!result && rec.state === "idle" && <AnswerGuide className="lg:hidden" />}
+      </div>
+
+      {/* ---------------- Feedback ---------------- */}
+      <div id="speak-result" className="scroll-mt-20 space-y-4">
+        {error && (
+          <p role="alert" className="shake rounded-2xl border border-pen/30 bg-pen-soft p-4 text-[15px] text-pen">
+            {error}
+          </p>
+        )}
+        {analyzing && (
+          <div className="panel space-y-3 p-6" aria-hidden>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="loading-line h-16 rounded-2xl" />
+              <div className="loading-line h-16 rounded-2xl" />
+              <div className="loading-line h-16 rounded-2xl" />
+            </div>
+            <div className="loading-line h-5 w-10/12 rounded-full" />
+            <div className="loading-line h-5 w-8/12 rounded-full" />
+          </div>
+        )}
+        {result ? (
+          <>
+            <SpeakResultView {...result} />
+            <StreakBadge />
+          </>
+        ) : (
+          !analyzing && <AnswerGuide className="hidden lg:block" />
+        )}
+      </div>
+
+      <TopicSheet key={String(sheetOpen)} open={sheetOpen} value={topic} onPick={changeTopic} onClose={() => setSheetOpen(false)} />
+    </div>
+  );
+}
+
+/** Live bars while recording; a calm resting line otherwise. */
+function Waveform({ levels, active, thinking }: { levels: number[]; active: boolean; thinking: boolean }) {
+  return (
+    <div className="flex h-14 items-center justify-center gap-[3px]" aria-hidden>
+      {Array.from({ length: LEVEL_BARS }, (_, i) => {
+        // A calm, fixed "voice" shape when not recording; live loudness while recording.
+        const resting = 0.14 + 0.3 * Math.abs(Math.sin(i * 0.45)) * Math.abs(Math.cos(i * 0.17));
+        const v = active ? Math.max(0.1, Math.min(1, 0.1 + (levels[i] ?? 0) * 1.4)) : resting;
+        return (
+          <span
+            key={i}
+            className={`w-1.5 rounded-full transition-[height,background-color] duration-150 ease-out ${
+              active ? "bg-pen" : thinking ? "animate-pulse bg-pen/50" : "bg-line"
+            }`}
+            style={{ height: `${Math.round(v * 100)}%`, animationDelay: thinking ? `${i * 40}ms` : undefined }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+const STEPS = [
+  { title: "Say your main point", body: "Answer the question in your first sentence." },
+  { title: "Give one example", body: "A real situation, a number, or a short story." },
+  { title: "Wrap it up", body: "Repeat your point in one line, then stop." },
+];
+
+function AnswerGuide({ className = "" }: { className?: string }) {
+  return (
+    <section className={`panel p-5 lg:p-7 ${className}`}>
+      <p className="text-lg font-semibold">A simple way to answer</p>
+      <p className="text-sm text-muted">Three steps keep you clear and cut filler words.</p>
+      <ol className="mt-5 space-y-4">
+        {STEPS.map((s, i) => (
+          <li key={s.title} className="flex gap-4">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-pen-soft font-hand text-xl font-bold text-pen">
+              {i + 1}
+            </span>
+            <div>
+              <p className="font-semibold">{s.title}</p>
+              <p className="text-[15px] text-muted">{s.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-6 rounded-2xl bg-sunken/70 px-4 py-3 text-sm text-muted">
+        When you feel an &ldquo;umm&rdquo; coming, pause instead. A short silence sounds more confident than a filler.
+      </p>
+    </section>
+  );
+}
