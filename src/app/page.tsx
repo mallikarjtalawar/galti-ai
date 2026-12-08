@@ -1,21 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Intro } from "@/components/Intro";
+import { TodaysWordsCard } from "@/components/TodaysWords";
 import { ResultView } from "@/components/ResultView";
 import { ToneSwitch } from "@/components/ToneSwitch";
 import { saveCheck } from "@/lib/db";
 import { MAX_CHARS, type CheckResult, type Mode } from "@/lib/schema";
 
-const EXAMPLES: Record<Mode, string[]> = {
+const EXAMPLES: Record<Mode, { label: string; text: string }[]> = {
   english: [
-    "Kindly do the needful and revert back by EOD.",
-    "I am having one doubt regarding the new feature, can we discuss tomorrow?",
-    "Yesterday I have completed the task and pushed the code in main branch.",
+    { label: "Slack message", text: "Kindly do the needful and revert back by EOD." },
+    { label: "Email to your manager", text: "I am having one doubt regarding the new feature, can we discuss tomorrow?" },
+    { label: "Client update", text: "Yesterday I have completed the task and pushed the code in main branch." },
   ],
   hinglish: [
-    "kal tak ho jayega, thoda delay hua because of testing",
-    "sir mujhe thoda time chahiye, abhi build fail ho raha hai",
-    "meeting thodi der se start karte hain, client abhi join nahi hua",
+    { label: "Standup update", text: "kal tak ho jayega, thoda delay hua because of testing" },
+    { label: "Message to your manager", text: "sir mujhe thoda time chahiye, abhi build fail ho raha hai" },
+    { label: "Meeting running late", text: "meeting thodi der se start karte hain, client abhi join nahi hua" },
   ],
 };
 
@@ -40,6 +43,7 @@ export default function FixPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<(CheckResult & { input: string; mode: Mode }) | null>(null);
+  const [savedCheckId, setSavedCheckId] = useState<number | null>(null);
 
   async function check() {
     const input = text.trim();
@@ -55,6 +59,7 @@ export default function FixPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       setResult({ ...data, input, mode });
+      setSavedCheckId(null);
       // On phones, bring the result into view.
       if (window.matchMedia("(max-width: 1023px)").matches) {
         setTimeout(() => {
@@ -62,7 +67,7 @@ export default function FixPage() {
         }, 150);
       }
       try {
-        await saveCheck(input, { ...data, source: mode === "hinglish" ? "hinglish" : "write" });
+        setSavedCheckId(await saveCheck(input, { ...data, source: mode === "hinglish" ? "hinglish" : "write" }));
       } catch (e) {
         console.error("Could not save to history", e);
       }
@@ -74,9 +79,10 @@ export default function FixPage() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
       {/* Left: write */}
       <div className="lg:sticky lg:top-10 lg:self-start">
+        <Intro />
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight lg:text-4xl">
           Write it your way.
           <br />
@@ -150,18 +156,23 @@ export default function FixPage() {
           </div>
         </div>
 
+        <div className="mt-5">
+          <TodaysWordsCard />
+        </div>
+
         {!text && (
           <div className="mt-5">
             <p className="label">Or try one of these</p>
             <div className="mt-2 flex flex-col gap-2">
               {EXAMPLES[mode].map((ex, i) => (
                 <button
-                  key={ex}
-                  onClick={() => setText(ex)}
-                  className="rise rounded-2xl border border-dashed border-line px-4 py-3 text-left text-[15px] text-muted transition-colors hover:border-ink/40 hover:bg-surface hover:text-ink"
+                  key={ex.text}
+                  onClick={() => setText(ex.text)}
+                  className="rise rounded-2xl border border-dashed border-line px-4 py-3 text-left transition-colors hover:border-ink/40 hover:bg-surface"
                   style={{ "--d": `${i * 0.05}s` } as React.CSSProperties}
                 >
-                  {ex}
+                  <span className="block text-xs font-semibold text-muted">{ex.label}</span>
+                  <span className="mt-0.5 block text-[15px] text-ink/80">{ex.text}</span>
                 </button>
               ))}
             </div>
@@ -187,6 +198,25 @@ export default function FixPage() {
 
         {result ? (
           <div key={result.input + result.corrected} className={`space-y-4 ${loading ? "opacity-50" : ""} transition-opacity`}>
+            {result.changes.length > 0 && (
+              <div className="rise flex items-center gap-3 rounded-3xl border border-line bg-surface px-5 py-4">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok-soft font-hand text-2xl font-bold text-ok">
+                  ✓
+                </span>
+                <p className="flex-1 text-[15px]">
+                  <span className="font-semibold">
+                    {result.changes.length} new galti{result.changes.length === 1 ? "" : "s"} saved
+                  </span>
+                  <span className="text-muted"> to your practice</span>
+                </p>
+                <Link
+                  href={savedCheckId ? `/practice?check=${savedCheckId}` : "/practice"}
+                  className="btn-ink shrink-0 px-4"
+                >
+                  Practise now
+                </Link>
+              </div>
+            )}
             <ResultView {...result} hideDiff={result.mode === "hinglish"} />
             <ToneSwitch key={result.corrected} text={result.corrected} />
           </div>

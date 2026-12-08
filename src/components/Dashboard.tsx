@@ -12,8 +12,8 @@ const monthFmt = new Intl.DateTimeFormat("en-IN", { month: "short" });
 
 export function useActivitySummary() {
   return useLiveQuery(async () => {
-    const [checks, practice] = await Promise.all([db.checks.toArray(), db.practice.toArray()]);
-    return summary(checks, practice);
+    const [checks, practice, words] = await Promise.all([db.checks.toArray(), db.practice.toArray(), db.words.toArray()]);
+    return summary(checks, practice, words);
   }, []);
 }
 
@@ -117,13 +117,16 @@ const GOALS: { key: keyof DayActivity; label: string; href: string; cta: string 
   { key: "wrote", label: "Check one message", href: "/", cta: "Write" },
   { key: "spoke", label: "Speak on one topic", href: "/speak", cta: "Speak" },
   { key: "practised", label: "Do one practice round", href: "/practice", cta: "Practise" },
+  { key: "learned", label: "Go through today's 5 words", href: "/words", cta: "Learn" },
 ];
 
 export function TodayGoals() {
   const data = useActivitySummary();
   if (!data) return <div className="panel h-52" />;
   const { today } = data;
-  const done = GOALS.filter((g) => today[g.key] > 0).length;
+  const isDone = (g: (typeof GOALS)[number]) => (g.key === "learned" ? today.learned >= 5 : today[g.key] > 0);
+  const done = GOALS.filter(isDone).length;
+  const all = GOALS.length;
   const r = 30;
   const c = 2 * Math.PI * r;
 
@@ -138,42 +141,42 @@ export function TodayGoals() {
               cy="36"
               r={r}
               fill="none"
-              stroke={done === 3 ? "var(--ok)" : "var(--ballpoint)"}
+              stroke={done === all ? "var(--ok)" : "var(--ballpoint)"}
               strokeWidth="7"
               strokeLinecap="round"
               strokeDasharray={c}
-              strokeDashoffset={c * (1 - done / 3)}
+              strokeDashoffset={c * (1 - done / all)}
               className="transition-[stroke-dashoffset] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
             />
           </svg>
           <span className="absolute inset-0 flex items-center justify-center text-lg font-bold tabular-nums">
-            {done}/3
+            {done}/{all}
           </span>
         </div>
         <div>
           <p className="text-lg font-semibold">Today&apos;s goals</p>
           <p className="text-sm text-muted">
-            {done === 3 ? "All done. Great day!" : done === 0 ? "Three small things, about 5 minutes." : "Keep going."}
+            {done === all ? "All done. Great day!" : done === 0 ? "Four small things, about 10 minutes." : "Keep going."}
           </p>
         </div>
       </div>
 
       <ul className="mt-5 space-y-2">
         {GOALS.map((g, i) => {
-          const isDone = today[g.key] > 0;
+          const goalDone = isDone(g);
           return (
             <li key={g.key} className="flex items-center gap-3 rounded-2xl bg-sunken/60 px-3 py-2.5">
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                  isDone ? "bg-pen-soft text-pen" : "border-2 border-line"
+                  goalDone ? "bg-pen-soft text-pen" : "border-2 border-line"
                 }`}
               >
-                {isDone && <Tick className="h-4 w-4" delay={0.15 + i * 0.1} />}
+                {goalDone && <Tick className="h-4 w-4" delay={0.15 + i * 0.1} />}
               </span>
-              <span className={`flex-1 text-[15px] ${isDone ? "text-muted line-through decoration-pen/50" : ""}`}>
+              <span className={`flex-1 text-[15px] ${goalDone ? "text-muted line-through decoration-pen/50" : ""}`}>
                 {g.label}
               </span>
-              {!isDone && (
+              {!goalDone && (
                 <Link href={g.href} className="rounded-full bg-surface px-3 py-1 text-sm font-semibold text-pen hover:bg-pen-soft">
                   {g.cta}
                 </Link>
@@ -247,7 +250,7 @@ export function ActivityCalendar() {
                       title={
                         future
                           ? undefined
-                          : `${dayFmt.format(d)}: ${n === 0 ? "nothing" : `${a!.wrote} written, ${a!.spoke} spoken, ${a!.practised} practised`}`
+                          : `${dayFmt.format(d)}: ${n === 0 ? "nothing" : `${a!.wrote} written, ${a!.spoke} spoken, ${a!.practised} practised, ${a!.learned} words`}`
                       }
                       className={`cell-in aspect-square w-full rounded-[4px] lg:rounded-md ${
                         key === todayKey ? "ring-2 ring-ink/70 ring-offset-1 ring-offset-surface" : ""

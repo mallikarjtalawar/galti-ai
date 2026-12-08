@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { SpeakResultView } from "@/components/SpeakResultView";
 import { StreakBadge } from "@/components/StreakBadge";
 import { TopicSheet } from "@/components/TopicSheet";
@@ -17,8 +18,10 @@ export default function SpeakPage() {
   // Picked after mount: "today" depends on the visitor's clock, so it can't be prerendered.
   const [topic, setTopic] = useState("");
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the clock once on mount
-    setTopic(topicOfTheDay());
+    // A topic from History (?topic=...) wins; otherwise today's suggestion.
+    const fromUrl = new URLSearchParams(window.location.search).get("topic")?.trim().slice(0, 200);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the clock/URL once on mount
+    setTopic(fromUrl || topicOfTheDay());
   }, []);
   const group = TOPIC_GROUPS.find((g) => (g.topics as readonly string[]).includes(topic))?.name ?? "Your topic";
 
@@ -27,6 +30,7 @@ export default function SpeakPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<(SpeakResult & { seconds: number }) | null>(null);
+  const [savedCheckId, setSavedCheckId] = useState<number | null>(null);
 
   const busy = rec.state === "recording" || analyzing;
 
@@ -70,7 +74,7 @@ export default function SpeakPage() {
         }, 150);
       }
       try {
-        await saveCheck(data.transcript, {
+        const id = await saveCheck(data.transcript, {
           corrected: data.corrected,
           changes: data.changes,
           tip: data.tip,
@@ -80,6 +84,7 @@ export default function SpeakPage() {
           fluent: data.fluent,
           feedback: data.feedback,
         });
+        setSavedCheckId(id);
       } catch (e) {
         console.error("Could not save", e);
       }
@@ -91,7 +96,7 @@ export default function SpeakPage() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,10fr)] lg:gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,10fr)] lg:gap-10">
       {/* ---------------- Stage: topic + recorder ---------------- */}
       <div className="space-y-4 lg:sticky lg:top-10 lg:self-start">
         <div className="flex items-end justify-between gap-3">
@@ -109,14 +114,14 @@ export default function SpeakPage() {
               <div className={`flex gap-1 transition-opacity ${busy ? "pointer-events-none opacity-30" : ""}`}>
                 <button
                   onClick={shuffle}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
                   aria-label="Random topic"
                 >
                   <ShuffleIcon /> <span className="hidden sm:inline">Shuffle</span>
                 </button>
                 <button
                   onClick={() => setSheetOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-sunken px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-sunken px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
                 >
                   <ListIcon /> Topics
                 </button>
@@ -165,6 +170,17 @@ export default function SpeakPage() {
               </div>
             )}
 
+            {(rec.state === "recording" || (rec.state === "recorded" && !result)) && (
+              <ol className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted sm:text-sm" aria-label="Answer guide">
+                {["Main point", "One example", "Wrap up"].map((step, i) => (
+                  <li key={step} className="flex items-center gap-1.5">
+                    {i > 0 && <span aria-hidden>→</span>}
+                    <span className="whitespace-nowrap rounded-full bg-surface px-2 py-1 font-medium">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+
             {rec.state === "recorded" && rec.url && !result && (
               <div className="rise mt-5 space-y-4">
                 <audio src={rec.url} controls className="h-10 w-full" />
@@ -183,10 +199,10 @@ export default function SpeakPage() {
             {result && (
               <div className="mt-5 flex gap-3">
                 <button onClick={reset} className="btn-pen flex-1 py-3">
-                  Try again
+                  Answer again
                 </button>
-                <button onClick={shuffle} className="btn-ghost flex-1 py-3">
-                  New topic
+                <button onClick={() => setSheetOpen(true)} className="btn-ghost flex-1 py-3">
+                  Pick a new topic
                 </button>
               </div>
             )}
@@ -219,6 +235,37 @@ export default function SpeakPage() {
         {result ? (
           <>
             <SpeakResultView {...result} />
+            <div className="panel p-5">
+              <p className="font-semibold">What next?</p>
+              <p className="text-sm text-muted">
+                Say it again using the fluent version. A second try is where most of the improvement happens.
+              </p>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <button
+                  onClick={() => {
+                    reset();
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="btn-pen py-3"
+                >
+                  Answer this topic again
+                </button>
+                {result.changes.length > 0 && (
+                  <Link href={savedCheckId ? `/practice?check=${savedCheckId}` : "/practice"} className="btn-ghost py-3">
+                    Practise these {result.changes.length} galtis
+                  </Link>
+                )}
+                <button
+                  onClick={() => {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    setSheetOpen(true);
+                  }}
+                  className="btn-ghost py-3"
+                >
+                  Pick a new topic
+                </button>
+              </div>
+            </div>
             <StreakBadge />
           </>
         ) : (

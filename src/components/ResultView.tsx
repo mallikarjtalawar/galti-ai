@@ -11,6 +11,7 @@ export function ResultView({
   changes,
   tip,
   hideDiff = false,
+  collapseAfter = 3,
 }: {
   input: string;
   corrected: string;
@@ -18,7 +19,11 @@ export function ResultView({
   tip: string;
   /** Show only the final text (for Hinglish → English, where a word diff is noise). */
   hideDiff?: boolean;
+  /** On phones, show only the first few corrections until "Show all" is tapped. */
+  collapseAfter?: number;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const hiddenCount = showAll ? 0 : Math.max(0, changes.length - collapseAfter);
   const parts = hideDiff ? [] : wordDiff(input, corrected);
   let changeIndex = 0;
 
@@ -64,7 +69,11 @@ export function ResultView({
               {changes.length} {changes.length === 1 ? "correction" : "corrections"}
             </p>
             {changes.map((c, i) => (
-              <div key={i} className="rise px-5 py-4" style={{ "--d": `${0.2 + i * 0.08}s` } as React.CSSProperties}>
+              <div
+                key={i}
+                className={`rise px-5 py-4 ${i >= collapseAfter && !showAll ? "hidden lg:block" : ""}`}
+                style={{ "--d": `${0.2 + i * 0.08}s` } as React.CSSProperties}
+              >
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="strike text-[15px]" style={{ animation: "none" }}>
                     {c.original}
@@ -77,6 +86,14 @@ export function ResultView({
                 <p className="mt-1 text-xs font-medium text-muted">{CATEGORY_LABELS[c.category]}</p>
               </div>
             ))}
+            {hiddenCount > 0 && (
+              <button
+                onClick={() => setShowAll(true)}
+                className="w-full px-5 py-3.5 text-left text-sm font-semibold text-ballpoint lg:hidden"
+              >
+                Show {hiddenCount} more correction{hiddenCount === 1 ? "" : "s"}
+              </button>
+            )}
           </div>
           {tip && (
             <div className="rise rounded-3xl border-l-4 border-pen bg-pen-soft/60 px-5 py-4">
@@ -103,7 +120,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
           /* clipboard can be blocked; ignore */
         }
       }}
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
     >
       {copied ? <CheckIcon className="text-ok" /> : <CopyIcon />}
       {copied ? "Copied" : label}

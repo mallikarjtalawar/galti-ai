@@ -2,6 +2,7 @@
 
 import Dexie, { type EntityTable } from "dexie";
 import type { Category, Change, FillerCount } from "./schema";
+import type { DailyWords, Word } from "./words";
 
 export type CheckSource = "write" | "hinglish" | "speak";
 
@@ -38,11 +39,29 @@ export interface PracticeRecord {
   correct: boolean;
 }
 
+/** Today's 5 words, fetched once per day and kept on this device. */
+export interface DailyWordsRecord extends DailyWords {
+  fetchedAt: number;
+}
+
+/** A word you marked: saved to practise, or already known. */
+export interface WordRecord {
+  key: string; // lowercase word
+  data: Word;
+  status: "saved" | "known";
+  day: string;
+  markedAt: number;
+  right: number;
+  wrong: number;
+}
+
 /** Everything is stored in the browser (IndexedDB). Nothing leaves your device except the text you check. */
 export const db = new Dexie("galti") as Dexie & {
   checks: EntityTable<CheckRecord, "id">;
   mistakes: EntityTable<MistakeRecord, "id">;
   practice: EntityTable<PracticeRecord, "id">;
+  dailyWords: EntityTable<DailyWordsRecord, "day">;
+  words: EntityTable<WordRecord, "key">;
 };
 
 db.version(1).stores({
@@ -55,6 +74,24 @@ db.version(2).stores({
   checks: "++id, createdAt",
   mistakes: "++id, checkId, createdAt, category",
   practice: "++id, mistakeId, createdAt",
+});
+
+// v3 was an earlier word-list experiment ("vocab" table); declared so browsers that ran it upgrade cleanly.
+db.version(3).stores({
+  checks: "++id, createdAt",
+  mistakes: "++id, checkId, createdAt, category",
+  practice: "++id, mistakeId, createdAt",
+  vocab: "id, learnedAt",
+});
+
+// v4: AI daily words. Drops the old "vocab" table.
+db.version(4).stores({
+  checks: "++id, createdAt",
+  mistakes: "++id, checkId, createdAt, category",
+  practice: "++id, mistakeId, createdAt",
+  vocab: null,
+  dailyWords: "day",
+  words: "key, status, markedAt",
 });
 
 export async function saveCheck(
@@ -101,13 +138,43 @@ export async function deleteCheck(id: number) {
 }
 
 export async function clearAll() {
-  await db.transaction("rw", db.checks, db.mistakes, db.practice, async () => {
+  await db.transaction("rw", [db.checks, db.mistakes, db.practice, db.dailyWords, db.words], async () => {
     await db.checks.clear();
     await db.mistakes.clear();
     await db.practice.clear();
+    await db.dailyWords.clear();
+    await db.words.clear();
   });
 }
 
 export async function savePracticeAnswer(mistakeId: number, correct: boolean) {
   await db.practice.add({ mistakeId, correct, createdAt: Date.now() });
+}
+
+/** Mark a word as saved (to practise) or known. Tapping the same status again clears it. */
+export async function markWord(word: Word, status: WordRecord["status"], day: string) {
+  const key = word.word.toLowerCase();
+  const existing = await db.words.get(key);
+  if (existing?.status === status) {
+    await db.words.delete(key);
+    return null;
+  }
+  const rec: WordRecord = {
+    key,
+    data: word,
+    status,
+    day,
+    markedAt: Date.now(),
+    right: existing?.right ?? 0,
+    wrong: existing?.wrong ?? 0,
+  };
+  await db.words.put(rec);
+  return rec;
+}
+
+export async function saveWordAnswer(key: string, correct: boolean) {
+  await db.words.where("key").equals(key).modify((w) => {
+    if (correct) w.right++;
+    else w.wrong++;
+  });
 }

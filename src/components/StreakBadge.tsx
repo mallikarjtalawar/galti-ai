@@ -6,11 +6,12 @@ import { computeStreak } from "@/lib/streak";
 
 export function useStreak() {
   return useLiveQuery(async () => {
-    const [checks, practice] = await Promise.all([
+    const [checks, practice, words] = await Promise.all([
       db.checks.orderBy("createdAt").keys(),
       db.practice.orderBy("createdAt").keys(),
+      db.words.orderBy("markedAt").keys(),
     ]);
-    return computeStreak([...(checks as number[]), ...(practice as number[])]);
+    return computeStreak([...(checks as number[]), ...(practice as number[]), ...(words as number[])]);
   }, []);
 }
 

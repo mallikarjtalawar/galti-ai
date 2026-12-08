@@ -84,3 +84,19 @@ export const StopIcon = (p: P) => (
     <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none" />
   </svg>
 );
+export const SpeakerIcon = (p: P) => (
+  <svg {...base} width={18} height={18} {...p}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" />
+    <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+  </svg>
+);
+export const BookmarkIcon = (p: P) => (
+  <svg {...base} width={16} height={16} {...p}>
+    <path d="M6.5 4h11v16l-5.5-3.8L6.5 20V4Z" />
+  </svg>
+);
+export const BookIcon = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5v-12ZM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 0 1.5-1.5v-12Z" />
+  </svg>
+);

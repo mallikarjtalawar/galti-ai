@@ -24,9 +24,11 @@ function Logo() {
 
 export function Nav() {
   const pathname = usePathname();
+  // Words lives under Practice, so highlight Practice there.
+  const path = pathname === "/words" ? "/practice" : pathname;
   const active = Math.max(
     0,
-    LINKS.findIndex((l) => l.href === pathname),
+    LINKS.findIndex((l) => l.href === path),
   );
 
   return (

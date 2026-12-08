@@ -30,6 +30,7 @@ Open http://localhost:3000.
 | Tone switch (casual / polite / formal) | `src/components/ToneSwitch.tsx`, `src/app/api/rewrite/route.ts` |
 | Speaking practice | `src/app/speak/page.tsx`, `src/app/api/speak/route.ts`, `src/lib/ai/speak.ts` |
 | Filler-word counter | `src/lib/fillers.ts` |
+| Daily words (AI, fetched once a day per device, never repeats) | `src/app/words/page.tsx`, `src/lib/words.ts`, `src/lib/ai/words.ts`, `src/app/api/words/route.ts` |
 | Weekly report | `src/lib/report.ts`, `src/components/WeeklyReport.tsx` |
 | History | `src/app/history/page.tsx` |
 | My Galtis (mistake stats) | `src/app/mistakes/page.tsx` |

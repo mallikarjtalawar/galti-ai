@@ -79,7 +79,7 @@ body {
   background-repeat: no-repeat;
   background-position: 0 58%;
   background-size: 100% 2px;
-  color: color-mix(in oklab, var(--ink) 55%, transparent);
+  color: color-mix(in oklab, var(--ink) 70%, transparent);
   animation: pen-strike 0.38s cubic-bezier(0.65, 0, 0.35, 1) both;
   animation-delay: var(--d, 0s);
 }

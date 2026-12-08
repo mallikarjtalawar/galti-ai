@@ -40,7 +40,7 @@ export default function ProgressPage() {
       <PageHeader title="Progress">Your streak, today&apos;s goals, and the galtis you repeat most.</PageHeader>
 
       <div className="space-y-4 lg:space-y-6">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
           <WeekStreak />
           <TodayGoals />
         </div>
@@ -55,7 +55,7 @@ export default function ProgressPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6">
             <div className="space-y-4 lg:space-y-6">
               {focus && <FocusCard group={focus} />}
               <ThisWeekCard />
@@ -101,8 +101,8 @@ function FocusCard({ group }: { group: Group }) {
         </span>
       </p>
       <p className="mt-2 text-sm text-muted">{latest.explanation}</p>
-      <Link href="/practice" className="btn-ink mt-5">
-        Practise these
+      <Link href={`/practice?type=${group.category}`} className="btn-pen mt-5 px-6 py-3">
+        Practise {CATEGORY_LABELS[group.category].split(" (")[0].toLowerCase()}
       </Link>
     </section>
   );
@@ -170,8 +170,13 @@ function Breakdown({ groups, total }: { groups: Group[]; total: number }) {
                   isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
                 }`}
               >
-                <div className="overflow-hidden">
-                  <ul className="ml-[1.1rem] space-y-3 border-l-2 py-3 pl-4 pr-2" style={{ borderColor: CATEGORY_COLORS[g.category] }}>
+                {/* inert: collapsed content can't be tabbed into or read by screen readers */}
+                <div className="overflow-hidden" inert={!isOpen}>
+                  <div className="ml-[1.1rem] border-l-2 py-3 pl-4 pr-2" style={{ borderColor: CATEGORY_COLORS[g.category] }}>
+                  <Link href={`/practice?type=${g.category}`} className="btn-ink mb-4 px-4">
+                    Practise these {g.items.length}
+                  </Link>
+                  <ul className="space-y-3">
                     {g.items.slice(0, 12).map((m) => (
                       <li key={m.id} className="text-[15px]">
                         <span className="strike" style={{ animation: "none" }}>
@@ -184,6 +189,7 @@ function Breakdown({ groups, total }: { groups: Group[]; total: number }) {
                       </li>
                     ))}
                   </ul>
+                  </div>
                 </div>
               </div>
             </li>

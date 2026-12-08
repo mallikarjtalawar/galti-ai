@@ -1,21 +1,22 @@
-import type { CheckRecord, PracticeRecord } from "./db";
+import type { CheckRecord, PracticeRecord, WordRecord } from "./db";
 import { computeStreak, dayKey } from "./streak";
 
 export interface DayActivity {
   wrote: number; // English or Hinglish checks
   spoke: number; // speaking answers
   practised: number; // practice answers
+  learned: number; // words saved or marked known
 }
 
-export const total = (d?: DayActivity) => (d ? d.wrote + d.spoke + d.practised : 0);
+export const total = (d?: DayActivity) => (d ? d.wrote + d.spoke + d.practised + d.learned : 0);
 
 /** Groups everything you did by local calendar day. */
-export function activityByDay(checks: CheckRecord[], practice: PracticeRecord[]) {
+export function activityByDay(checks: CheckRecord[], practice: PracticeRecord[], words: WordRecord[] = []) {
   const map = new Map<string, DayActivity>();
   const get = (t: number) => {
     const k = dayKey(t);
     let d = map.get(k);
-    if (!d) map.set(k, (d = { wrote: 0, spoke: 0, practised: 0 }));
+    if (!d) map.set(k, (d = { wrote: 0, spoke: 0, practised: 0, learned: 0 }));
     return d;
   };
   for (const c of checks) {
@@ -23,6 +24,7 @@ export function activityByDay(checks: CheckRecord[], practice: PracticeRecord[])
     else get(c.createdAt).wrote++;
   }
   for (const p of practice) get(p.createdAt).practised++;
+  for (const w of words) get(w.markedAt).learned++;
   return map;
 }
 
@@ -60,10 +62,13 @@ export function calendarWeeks(weeks: number, now = new Date()) {
   );
 }
 
-export function summary(checks: CheckRecord[], practice: PracticeRecord[], now = Date.now()) {
-  const byDay = activityByDay(checks, practice);
-  const streak = computeStreak([...checks.map((c) => c.createdAt), ...practice.map((p) => p.createdAt)], now);
-  const today = byDay.get(dayKey(now)) ?? { wrote: 0, spoke: 0, practised: 0 };
+export function summary(checks: CheckRecord[], practice: PracticeRecord[], words: WordRecord[] = [], now = Date.now()) {
+  const byDay = activityByDay(checks, practice, words);
+  const streak = computeStreak(
+    [...checks.map((c) => c.createdAt), ...practice.map((p) => p.createdAt), ...words.map((w) => w.markedAt)],
+    now,
+  );
+  const today = byDay.get(dayKey(now)) ?? { wrote: 0, spoke: 0, practised: 0, learned: 0 };
   const activeDays = byDay.size;
   return { byDay, streak, today, activeDays, now };
 }

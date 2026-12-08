@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { weeklyReport } from "@/lib/report";
@@ -14,7 +15,8 @@ export function ThisWeekCard() {
   }, []);
 
   if (!report) return <div className="panel h-48" />;
-  const { thisWeek, rateChange, fixed } = report;
+  const { thisWeek, rateChange, fixed, top } = report;
+  const topType = top[0]?.category;
 
   let trend: { text: string; tone: "good" | "bad" | "neutral" };
   if (thisWeek.checks === 0) trend = { text: "Nothing checked in the last 7 days yet.", tone: "neutral" };
@@ -45,6 +47,19 @@ export function ThisWeekCard() {
         <span aria-hidden>{trend.tone === "good" ? "↓" : trend.tone === "bad" ? "↑" : "•"}</span>
         {trend.text}
       </p>
+
+      {topType && thisWeek.mistakes > 0 && (
+        <div className="mt-3 flex items-center gap-3 rounded-2xl border border-line px-4 py-3">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: CATEGORY_COLORS[topType] }} />
+          <p className="flex-1 text-sm">
+            {rateChange !== null && rateChange > 0 ? "To turn this around, practise " : "Most common this week: "}
+            <span className="font-semibold">{CATEGORY_LABELS[topType]}</span> ({top[0].count}×)
+          </p>
+          <Link href={`/practice?type=${topType}`} className="btn-ink shrink-0 px-4 py-2">
+            Practise
+          </Link>
+        </div>
+      )}
 
       {fixed.length > 0 && thisWeek.checks > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
