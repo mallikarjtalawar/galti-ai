@@ -1,6 +1,6 @@
 import "server-only";
-import { SpeechFeedbackSchema, SpeechWithTranscriptSchema, type SpeakResult, type SpeechFeedback } from "../schema";
-import { SPEAK_AUDIO_PROMPT, SPEAK_TEXT_PROMPT } from "../prompt";
+import { SpeechFeedbackSchema, SpeechWithTranscriptSchema, type ContextPreset, type SpeakResult, type SpeechFeedback } from "../schema";
+import { HR_AUDIO_PROMPT, HR_TEXT_PROMPT, SPEAK_AUDIO_PROMPT, SPEAK_TEXT_PROMPT, speakPrompt } from "../prompt";
 import { countFillers, wordCount } from "../fillers";
 import { CheckError } from "./errors";
 import { groqTranscribe } from "./groq";
@@ -13,8 +13,15 @@ type Result = SpeakResult & { provider: string };
  * - gemini: Gemini listens to the audio directly (keeps fillers, one call)
  * - groq:   Whisper writes out the audio (fast), then a text model gives feedback
  */
-export async function analyzeSpeech(audio: Blob, question: string): Promise<Result> {
+export async function analyzeSpeech(
+  audio: Blob,
+  question: string,
+  context: ContextPreset = "general",
+  hrRound = false,
+): Promise<Result> {
   const mimeType = audio.type || "audio/webm";
+  const audioPrompt = hrRound ? HR_AUDIO_PROMPT : SPEAK_AUDIO_PROMPT;
+  const textPrompt = hrRound ? HR_TEXT_PROMPT : SPEAK_TEXT_PROMPT;
 
   const plans: Record<string, () => Promise<Result>> = {
     gemini: async () => {
@@ -23,7 +30,7 @@ export async function analyzeSpeech(audio: Blob, question: string): Promise<Resu
       const { data: res, provider } = await runJSON(
         SpeechWithTranscriptSchema,
         {
-          system: SPEAK_AUDIO_PROMPT.replace("{QUESTION}", question),
+          system: speakPrompt(audioPrompt, question, context),
           text: "Here is my spoken answer.",
           audio: { data, mimeType },
         },
@@ -36,7 +43,7 @@ export async function analyzeSpeech(audio: Blob, question: string): Promise<Resu
       const transcript = await groqTranscribe(audio, `answer.${ext}`);
       if (!transcript) throw new CheckError("bad_output", "No speech was picked up. Move closer to the mic and try again.");
       const { data: res, provider } = await runJSON(SpeechFeedbackSchema, {
-        system: SPEAK_TEXT_PROMPT.replace("{QUESTION}", question),
+        system: speakPrompt(textPrompt, question, context),
         text: transcript,
       });
       return { ...finish(transcript, res), provider: `whisper+${provider}` };

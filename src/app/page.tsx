@@ -4,10 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { Intro } from "@/components/Intro";
 import { TodaysWordsCard } from "@/components/TodaysWords";
-import { ResultView } from "@/components/ResultView";
+import { CopyButton, ResultView } from "@/components/ResultView";
 import { ToneSwitch } from "@/components/ToneSwitch";
+import { ContextPills } from "@/components/ContextPills";
 import { saveCheck } from "@/lib/db";
-import { MAX_CHARS, type CheckResult, type Mode } from "@/lib/schema";
+import { MAX_CHARS, type CheckResult, type ContextPreset, type Mode } from "@/lib/schema";
 
 const EXAMPLES: Record<Mode, { label: string; text: string }[]> = {
   english: [
@@ -39,22 +40,33 @@ const MODES: Record<Mode, { label: string; placeholder: string; button: string; 
 
 export default function FixPage() {
   const [mode, setMode] = useState<Mode>("english");
-  const [text, setText] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [context, setContext] = useState<ContextPreset>("general");
+  const [text, setText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const q = new URLSearchParams(window.location.search);
+    return [q.get("title"), q.get("text"), q.get("url")]
+      .map((s) => s?.trim())
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, MAX_CHARS);
+  });
+  const [loading, setLoading] = useState<"check" | "polish" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<(CheckResult & { input: string; mode: Mode }) | null>(null);
+  const [polished, setPolished] = useState<string | null>(null);
   const [savedCheckId, setSavedCheckId] = useState<number | null>(null);
 
   async function check() {
     const input = text.trim();
     if (!input || loading) return;
-    setLoading(true);
+    setLoading("check");
     setError(null);
+    setPolished(null);
     try {
       const res = await fetch("/api/check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: input, mode }),
+        body: JSON.stringify({ text: input, mode, context }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -74,7 +86,34 @@ export default function FixPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
-      setLoading(false);
+      setLoading(null);
+    }
+  }
+
+  async function polishDirect() {
+    const input = text.trim();
+    if (!input || loading) return;
+    setLoading("polish");
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch("/api/rewrite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: input, tone: "polish", context }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not polish.");
+      setPolished(data.rewritten);
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        setTimeout(() => {
+          document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 150);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not polish.");
+    } finally {
+      setLoading(null);
     }
   }
 
@@ -118,6 +157,10 @@ export default function FixPage() {
           ))}
         </div>
 
+        <div className="mt-3">
+          <ContextPills value={context} onChange={setContext} disabled={Boolean(loading)} />
+        </div>
+
         <div className="mt-4 rounded-3xl border border-line bg-surface shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-ballpoint/60 focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ballpoint)_18%,transparent)]">
           <textarea
             value={text}
@@ -135,12 +178,13 @@ export default function FixPage() {
               {text.length} / {MAX_CHARS}
               <span className="hidden lg:inline"> · Ctrl/⌘ + Enter</span>
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               {text && (
                 <button
                   onClick={() => {
                     setText("");
                     setResult(null);
+                    setPolished(null);
                     setError(null);
                   }}
                   className="btn text-muted hover:text-ink"
@@ -148,9 +192,22 @@ export default function FixPage() {
                   Clear
                 </button>
               )}
-              <button onClick={check} disabled={!text.trim() || loading} className="btn-pen">
-                {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-                {loading ? MODES[mode].busy : MODES[mode].button}
+              <button
+                type="button"
+                onClick={polishDirect}
+                disabled={!text.trim() || Boolean(loading)}
+                className="btn bg-sunken text-ink hover:bg-line/60 disabled:opacity-50"
+              >
+                {loading === "polish" && (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/30 border-t-ink" />
+                )}
+                {loading === "polish" ? "Polishing…" : "Polish"}
+              </button>
+              <button onClick={check} disabled={!text.trim() || Boolean(loading)} className="btn-pen">
+                {loading === "check" && (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                )}
+                {loading === "check" ? MODES[mode].busy : MODES[mode].button}
               </button>
             </div>
           </div>
@@ -188,7 +245,7 @@ export default function FixPage() {
           </p>
         )}
 
-        {loading && !result && (
+        {loading && !result && !polished && (
           <div className="panel space-y-3 p-6" aria-hidden>
             <div className="loading-line h-5 w-10/12 rounded-full" />
             <div className="loading-line h-5 w-9/12 rounded-full" />
@@ -196,7 +253,27 @@ export default function FixPage() {
           </div>
         )}
 
-        {result ? (
+        {polished ? (
+          <div className={`space-y-4 ${loading ? "opacity-50" : ""} transition-opacity`}>
+            <section className="panel rise p-6">
+              <div className="flex items-center justify-between gap-2">
+                <p className="label">Polished message</p>
+                <button
+                  type="button"
+                  onClick={check}
+                  disabled={Boolean(loading)}
+                  className="text-xs font-semibold text-pen hover:underline"
+                >
+                  Also check galtis
+                </button>
+              </div>
+              <p className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed">{polished}</p>
+              <div className="mt-3 -ml-3">
+                <CopyButton text={polished} />
+              </div>
+            </section>
+          </div>
+        ) : result ? (
           <div key={result.input + result.corrected} className={`space-y-4 ${loading ? "opacity-50" : ""} transition-opacity`}>
             {result.changes.length > 0 && (
               <div className="rise flex items-center gap-3 rounded-3xl border border-line bg-surface px-5 py-4">
@@ -218,18 +295,49 @@ export default function FixPage() {
               </div>
             )}
             <ResultView {...result} hideDiff={result.mode === "hinglish"} />
-            <ToneSwitch key={result.corrected} text={result.corrected} />
+            <ToneSwitch key={`${result.corrected}-${context}`} text={result.corrected} context={context} />
           </div>
         ) : (
           !loading && (
-            <div className="hidden h-full min-h-96 flex-col items-center justify-center rounded-3xl border-2 border-dashed border-line p-10 text-center lg:flex">
-              <p className="font-hand text-4xl font-bold text-pen/80">
-                <span className="strike" style={{ animation: "none" }}>
-                  revert back
-                </span>{" "}
-                reply
+            <div className="hidden rounded-3xl border border-dashed border-line bg-surface/40 p-7 lg:block">
+              <p className="label">Preview</p>
+              <p className="mt-3 font-hand text-3xl font-bold text-pen/85">
+                {mode === "hinglish" ? (
+                  <>
+                    <span className="strike" style={{ animation: "none" }}>
+                      kal tak ho jayega
+                    </span>{" "}
+                    by tomorrow
+                  </>
+                ) : (
+                  <>
+                    <span className="strike" style={{ animation: "none" }}>
+                      revert back
+                    </span>{" "}
+                    reply
+                  </>
+                )}
               </p>
-              <p className="mt-4 max-w-xs text-muted">Your corrections appear here, with the reason for each one.</p>
+              <p className="mt-2 text-sm text-muted">
+                {mode === "hinglish"
+                  ? "Type the way you think. Galti turns it into natural English phrase by phrase."
+                  : "Every correction comes with a simple one-line reason and is saved to your practice."}
+              </p>
+
+              <div className="mt-6 space-y-2.5 border-t border-line pt-5 text-sm">
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 rounded-full bg-pen-soft px-2 py-0.5 text-xs font-semibold text-pen">
+                    {mode === "hinglish" ? "Translate" : "Check"}
+                  </span>
+                  <p className="text-muted">Marks exact galtis with reasons and builds your personal quiz.</p>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-ink">
+                    Polish
+                  </span>
+                  <p className="text-muted">Turns rough notes into clean, send-ready paragraphs in one click.</p>
+                </div>
+              </div>
             </div>
           )
         )}

@@ -1,32 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { TONES, type Tone } from "@/lib/schema";
+import { TONES, type ContextPreset, type Tone } from "@/lib/schema";
 import { CopyButton } from "./ResultView";
 
 const LABELS: Record<Tone, { label: string; hint: string }> = {
   casual: { label: "Casual", hint: "Teammate" },
-  polite: { label: "Polite", hint: "Senior or client" },
-  formal: { label: "Formal", hint: "Official email" },
+  polite: { label: "Polite", hint: "Senior" },
+  formal: { label: "Formal", hint: "Official" },
+  polish: { label: "Polish", hint: "Send-ready" },
 };
 
 /** Rewrites the corrected text in a different tone. Results are cached per tone. */
-export function ToneSwitch({ text }: { text: string }) {
+export function ToneSwitch({ text, context = "general" }: { text: string; context?: ContextPreset }) {
   const [active, setActive] = useState<Tone | null>(null);
   const [results, setResults] = useState<Partial<Record<Tone, string>>>({});
   const [loading, setLoading] = useState<Tone | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function pick(tone: Tone) {
+    if (loading) return;
     setActive(tone);
     setError(null);
-    if (results[tone] || loading) return;
+    if (results[tone]) return;
     setLoading(tone);
     try {
       const res = await fetch("/api/rewrite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, tone }),
+        body: JSON.stringify({ text, tone, context }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not rewrite.");
@@ -46,11 +48,11 @@ export function ToneSwitch({ text }: { text: string }) {
       <p className="font-semibold">Say it in a different tone</p>
       <p className="text-sm text-muted">Same message, written for whoever you&apos;re sending it to.</p>
 
-      <div className="relative mt-4 grid grid-cols-3 rounded-2xl bg-sunken p-1">
+      <div className="relative mt-4 grid grid-cols-4 rounded-2xl bg-sunken p-1">
         {index >= 0 && (
           <span
             aria-hidden
-            className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-raised shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/4)] rounded-xl bg-raised shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{ transform: `translateX(${index * 100}%)` }}
           />
         )}

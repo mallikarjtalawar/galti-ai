@@ -54,18 +54,33 @@ export type CheckResult = z.infer<typeof CheckResultSchema>;
 export const MODES = ["english", "hinglish"] as const;
 export type Mode = (typeof MODES)[number];
 
+export const CONTEXTS = ["general", "chat", "email", "standup", "interview"] as const;
+export type ContextPreset = (typeof CONTEXTS)[number];
+
+export const CONTEXT_LABELS: Record<ContextPreset, string> = {
+  general: "General",
+  chat: "Slack / Chat",
+  email: "Email",
+  standup: "Standup",
+  interview: "Interview",
+};
+
+export const MAX_CHARS = 1500;
+
 export const CheckRequestSchema = z.object({
-  text: z.string().trim().min(1, "Write something first.").max(1500, "Keep it under 1,500 characters."),
+  text: z.string().trim().min(1, "Write something first.").max(MAX_CHARS, "Keep it under 1,500 characters."),
   mode: z.enum(MODES).default("english"),
+  context: z.enum(CONTEXTS).default("general"),
 });
 
 // ---- Tone switch ----
-export const TONES = ["casual", "polite", "formal"] as const;
+export const TONES = ["casual", "polite", "formal", "polish"] as const;
 export type Tone = (typeof TONES)[number];
 
 export const RewriteRequestSchema = z.object({
-  text: z.string().trim().min(1).max(1500),
+  text: z.string().trim().min(1).max(MAX_CHARS),
   tone: z.enum(TONES),
+  context: z.enum(CONTEXTS).default("general"),
 });
 
 export const RewriteResultSchema = z.object({
@@ -83,6 +98,10 @@ export const SpeechFeedbackSchema = z.object({
   feedback: z
     .array(z.string())
     .describe("2 to 3 short, kind, specific tips about grammar, clarity or structure of the answer"),
+  followUp: z
+    .string()
+    .optional()
+    .describe("In HR Round mode only: one realistic HR follow-up question probing what the candidate just said; omit otherwise"),
 });
 
 export const SpeechWithTranscriptSchema = SpeechFeedbackSchema.extend({
@@ -104,5 +123,3 @@ export interface SpeakResult extends SpeechFeedback {
   wordCount: number;
   tip: string;
 }
-
-export const MAX_CHARS = 1500;

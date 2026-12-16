@@ -5,10 +5,11 @@ import Link from "next/link";
 import { SpeakResultView } from "@/components/SpeakResultView";
 import { StreakBadge } from "@/components/StreakBadge";
 import { TopicSheet } from "@/components/TopicSheet";
-import { ListIcon, MicIcon, ShuffleIcon, StopIcon } from "@/components/Icons";
+import { ContextPills } from "@/components/ContextPills";
+import { ListIcon, MicIcon, PlayIcon, ShuffleIcon, StopIcon } from "@/components/Icons";
 import { saveCheck } from "@/lib/db";
-import { ALL_TOPICS, TOPIC_GROUPS, topicOfTheDay } from "@/lib/questions";
-import type { SpeakResult } from "@/lib/schema";
+import { ALL_TOPICS, HR_QUESTIONS, TOPIC_GROUPS, hrQuestionOfTheDay, topicOfTheDay } from "@/lib/questions";
+import type { ContextPreset, SpeakResult } from "@/lib/schema";
 import { LEVEL_BARS, useRecorder } from "@/lib/use-recorder";
 
 const MAX_SECONDS = 60;
@@ -26,7 +27,10 @@ export default function SpeakPage() {
   const group = TOPIC_GROUPS.find((g) => (g.topics as readonly string[]).includes(topic))?.name ?? "Your topic";
 
   const rec = useRecorder(MAX_SECONDS);
+  const [speakMode, setSpeakMode] = useState<"free" | "hr">("free");
+  const [context, setContext] = useState<ContextPreset>("general");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [speakingQuestion, setSpeakingQuestion] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<(SpeakResult & { seconds: number }) | null>(null);
@@ -34,13 +38,43 @@ export default function SpeakPage() {
 
   const busy = rec.state === "recording" || analyzing;
 
+  function switchSpeakMode(next: "free" | "hr") {
+    if (busy || next === speakMode) return;
+    setSpeakMode(next);
+    if (next === "hr") {
+      setContext("interview");
+      changeTopic(hrQuestionOfTheDay());
+    } else {
+      setContext("general");
+      changeTopic(topicOfTheDay());
+    }
+  }
+
+  function toggleHearQuestion() {
+    if (!topic || typeof speechSynthesis === "undefined") return;
+    if (speakingQuestion) {
+      speechSynthesis.cancel();
+      setSpeakingQuestion(false);
+      return;
+    }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(topic);
+    u.lang = "en-IN";
+    u.rate = 0.95;
+    u.onend = () => setSpeakingQuestion(false);
+    u.onerror = () => setSpeakingQuestion(false);
+    setSpeakingQuestion(true);
+    speechSynthesis.speak(u);
+  }
+
   function changeTopic(t: string) {
     setTopic(t);
     reset();
   }
 
   function shuffle() {
-    const others = ALL_TOPICS.filter((t) => t !== topic);
+    const pool = speakMode === "hr" ? HR_QUESTIONS : ALL_TOPICS;
+    const others = pool.filter((t) => t !== topic);
     changeTopic(others[Math.floor(Math.random() * others.length)]);
   }
 
@@ -63,6 +97,8 @@ export default function SpeakPage() {
       const ext = rec.blob.type.includes("mp4") ? "mp4" : rec.blob.type.includes("ogg") ? "ogg" : "webm";
       form.append("audio", rec.blob, `answer.${ext}`);
       form.append("question", topic);
+      form.append("context", context);
+      form.append("hrRound", speakMode === "hr" ? "1" : "0");
       const res = await fetch("/api/speak", { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
@@ -102,15 +138,50 @@ export default function SpeakPage() {
         <div className="flex items-end justify-between gap-3">
           <div>
             <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight lg:text-4xl">Speak</h1>
-            <p className="mt-1 text-[15px] text-muted">Talk for up to a minute. Get feedback on how you said it.</p>
+            <p className="mt-1 text-[15px] text-muted">
+              {speakMode === "hr"
+                ? "Practise HR round questions out loud and handle follow-ups."
+                : "Talk for up to a minute. Get feedback on how you said it."}
+            </p>
           </div>
         </div>
+
+        <div className="relative grid grid-cols-2 rounded-2xl bg-sunken p-1">
+          <span
+            aria-hidden
+            className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/2)] rounded-xl bg-raised shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ transform: `translateX(${speakMode === "hr" ? 100 : 0}%)` }}
+          />
+          {(
+            [
+              ["free", "Free talk"],
+              ["hr", "HR Round"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              disabled={busy}
+              onClick={() => switchSpeakMode(id)}
+              aria-pressed={speakMode === id}
+              className={`relative rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                speakMode === id ? "text-ink" : "text-muted hover:text-ink"
+              } disabled:pointer-events-none`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {speakMode === "free" && <ContextPills value={context} onChange={setContext} disabled={busy} />}
 
         <section className="panel overflow-hidden">
           {/* Topic */}
           <div className="p-5 pb-4 lg:p-7 lg:pb-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="rounded-full bg-pen-soft px-3 py-1 text-xs font-semibold text-pen">{group}</span>
+              <span className="rounded-full bg-pen-soft px-3 py-1 text-xs font-semibold text-pen">
+                {speakMode === "hr" ? "HR Round" : group}
+              </span>
               <div className={`flex gap-1 transition-opacity ${busy ? "pointer-events-none opacity-30" : ""}`}>
                 <button
                   onClick={shuffle}
@@ -119,17 +190,29 @@ export default function SpeakPage() {
                 >
                   <ShuffleIcon /> <span className="hidden sm:inline">Shuffle</span>
                 </button>
-                <button
-                  onClick={() => setSheetOpen(true)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-sunken px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
-                >
-                  <ListIcon /> Topics
-                </button>
+                {speakMode === "free" && (
+                  <button
+                    onClick={() => setSheetOpen(true)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-sunken px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
+                  >
+                    <ListIcon /> Topics
+                  </button>
+                )}
               </div>
             </div>
             <p key={topic} className="rise mt-4 min-h-[4.5rem] text-2xl font-bold leading-snug tracking-tight lg:min-h-24 lg:text-[1.9rem]">
               {topic}
             </p>
+            {speakMode === "hr" && (
+              <button
+                type="button"
+                onClick={toggleHearQuestion}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sunken px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-line"
+              >
+                <PlayIcon />
+                {speakingQuestion ? "Stop" : "Hear question"}
+              </button>
+            )}
           </div>
 
           {/* Recorder */}
@@ -234,7 +317,13 @@ export default function SpeakPage() {
         )}
         {result ? (
           <>
-            <SpeakResultView {...result} />
+            <SpeakResultView
+              {...result}
+              onAnswerFollowUp={(q) => {
+                changeTopic(q);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
             <div className="panel p-5">
               <p className="font-semibold">What next?</p>
               <p className="text-sm text-muted">

@@ -12,6 +12,8 @@ export function SpeakResultView({
   fillers,
   fluent,
   feedback,
+  followUp,
+  onAnswerFollowUp,
   changes,
   tip,
   seconds,
@@ -20,11 +22,14 @@ export function SpeakResultView({
   fillers: FillerCount[];
   fluent?: string;
   feedback?: string[];
+  followUp?: string;
+  onAnswerFollowUp?: (question: string) => void;
   changes: Change[];
   tip: string;
   seconds?: number;
 }) {
   const [speaking, setSpeaking] = useState(false);
+  const [speakingFollowUp, setSpeakingFollowUp] = useState(false);
   const totalFillers = fillers.reduce((n, f) => n + f.count, 0);
   const words = (transcript.match(/[A-Za-z']+/g) ?? []).length;
   const wpm = seconds && seconds > 3 ? Math.round((words / seconds) * 60) : null;
@@ -37,12 +42,31 @@ export function SpeakResultView({
       return;
     }
     speechSynthesis.cancel();
+    setSpeakingFollowUp(false);
     const u = new SpeechSynthesisUtterance(fluent);
     u.lang = "en-IN";
     u.rate = 0.95;
     u.onend = () => setSpeaking(false);
     u.onerror = () => setSpeaking(false);
     setSpeaking(true);
+    speechSynthesis.speak(u);
+  }
+
+  function toggleFollowUpListen() {
+    if (!followUp || typeof speechSynthesis === "undefined") return;
+    if (speakingFollowUp) {
+      speechSynthesis.cancel();
+      setSpeakingFollowUp(false);
+      return;
+    }
+    speechSynthesis.cancel();
+    setSpeaking(false);
+    const u = new SpeechSynthesisUtterance(followUp);
+    u.lang = "en-IN";
+    u.rate = 0.95;
+    u.onend = () => setSpeakingFollowUp(false);
+    u.onerror = () => setSpeakingFollowUp(false);
+    setSpeakingFollowUp(true);
     speechSynthesis.speak(u);
   }
 
@@ -138,6 +162,32 @@ export function SpeakResultView({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {followUp && (
+        <div className="panel border-pen/30 bg-pen-soft/30 p-5">
+          <p className="label text-pen">HR follow-up</p>
+          <p className="mt-2 text-lg font-semibold leading-snug">{followUp}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleFollowUpListen}
+              className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-sunken"
+            >
+              <PlayIcon />
+              {speakingFollowUp ? "Stop" : "Hear follow-up"}
+            </button>
+            {onAnswerFollowUp && (
+              <button
+                type="button"
+                onClick={() => onAnswerFollowUp(followUp)}
+                className="btn-pen py-2 text-sm"
+              >
+                Answer follow-up
+              </button>
+            )}
+          </div>
         </div>
       )}
     </section>

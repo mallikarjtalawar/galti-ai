@@ -11,13 +11,13 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid text." }, { status: 400 });
   }
-  const { text, mode } = parsed.data;
+  const { text, mode, context } = parsed.data;
 
   // Work on the UI without calling any AI: set AI_MOCK=1 in .env.local
   if (isMock()) return NextResponse.json(mode === "hinglish" ? mockHinglish(text) : mockResult(text));
 
   try {
-    return NextResponse.json(await checkEnglish(text, mode));
+    return NextResponse.json(await checkEnglish(text, mode, context));
   } catch (err) {
     return errorResponse(err);
   }
