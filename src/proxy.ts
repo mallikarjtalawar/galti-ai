@@ -6,7 +6,7 @@ export async function proxy(request: NextRequest) {
   if (!passcodeEnabled()) return NextResponse.next();
 
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/unlock" || pathname === "/api/unlock") return NextResponse.next();
+  if (pathname === "/unlock" || pathname === "/api/unlock" || pathname === "/api/push/send") return NextResponse.next();
 
   const cookie = request.cookies.get(AUTH_COOKIE)?.value ?? "";
   if (cookie && safeEqual(cookie, await expectedToken())) return NextResponse.next();
@@ -21,6 +21,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except Next.js internals and public files (icons, manifest).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon-|apple-touch-icon|manifest.webmanifest).*)"],
+  // Everything except Next.js internals and public files (icons, manifest, service worker).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon-|apple-touch-icon|manifest.webmanifest|sw\\.js).*)"],
 };

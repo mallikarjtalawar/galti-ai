@@ -9,6 +9,7 @@ import { CATEGORY_COLORS } from "@/lib/colors";
 import { ActivityCalendar, TodayGoals, WeekStreak } from "@/components/Dashboard";
 import { ThisWeekCard } from "@/components/WeeklyReport";
 import { PageHeader } from "@/components/PageHeader";
+import { ReminderCard } from "@/components/ReminderCard";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -44,6 +45,7 @@ export default function ProgressPage() {
           <WeekStreak />
           <TodayGoals />
         </div>
+        <ReminderCard />
         <ActivityCalendar />
 
         {!groups ? null : groups.length === 0 ? (

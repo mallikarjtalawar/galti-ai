@@ -1,0 +1,22 @@
+name: Daily Galti Reminder (1:45 PM IST)
+
+on:
+  schedule:
+    # 08:15 UTC = 1:45 PM IST every day
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger daily push notification
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Set APP_URL and CRON_SECRET in GitHub repository secrets."
+            exit 1
+          fi
+          curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/push/send"
