@@ -48,9 +48,33 @@ export function buildQuiz(
     const idx = corrected.indexOf(m.fixed);
     const context =
       idx >= 0 ? corrected.slice(0, idx) + BLANK + corrected.slice(idx + m.fixed.length) : null;
-    const options = random() < 0.5 ? [m.fixed, m.original] : [m.original, m.fixed];
+
+    // Build up to 4 distinct choices: the answer, the original mistake, plus same-category distractors.
+    const seen = new Set([m.fixed.toLowerCase().trim(), m.original.toLowerCase().trim()]);
+    const extras: string[] = [];
+    for (const other of mistakes) {
+      if (extras.length >= 2) break;
+      if (other.category !== m.category) continue;
+      for (const candidate of [other.original, other.fixed]) {
+        const norm = candidate.toLowerCase().trim();
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        extras.push(candidate);
+        if (extras.length >= 2) break;
+      }
+    }
+    const options = shuffle([m.fixed, m.original, ...extras], random);
     return { mistake: m, context: context ? trimContext(context) : null, options, answer: m.fixed };
   });
+}
+
+function shuffle<T>(items: T[], random: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 /** Keep the sentence around the blank short enough to read at a glance. */

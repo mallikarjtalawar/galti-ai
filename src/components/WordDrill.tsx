@@ -14,22 +14,43 @@ interface Question {
 
 const BLANK = "____";
 
-/** Builds up to 5 questions from saved words, weakest first. */
+/** Builds up to 5 questions from saved words, weakest first, with up to 4 choices each. */
 export function buildWordQuiz(saved: WordRecord[], others: string[], random = Math.random): Question[] {
   const pool = [...saved].sort((a, b) => a.right - a.wrong - (b.right - b.wrong) + (random() - 0.5) * 0.8).slice(0, 5);
   const allWords = [...new Set([...saved.map((s) => s.data.word), ...others])];
   return pool.map((rec) => {
     const w = rec.data.word;
     const i = rec.data.example.toLowerCase().indexOf(w.toLowerCase());
-    const distractor =
-      rec.data.dontSay ||
-      allWords.filter((x) => x.toLowerCase() !== w.toLowerCase())[Math.floor(random() * Math.max(1, allWords.length - 1))] ||
-      "none of these";
-    const options = random() < 0.5 ? [w, distractor] : [distractor, w];
+    const seen = new Set([w.toLowerCase().trim()]);
+    const distractors: string[] = [];
+    if (rec.data.dontSay && !seen.has(rec.data.dontSay.toLowerCase().trim())) {
+      seen.add(rec.data.dontSay.toLowerCase().trim());
+      distractors.push(rec.data.dontSay);
+    }
+    const candidates = shuffle(
+      allWords.filter((x) => !seen.has(x.toLowerCase().trim())),
+      random,
+    );
+    for (const c of candidates) {
+      if (distractors.length >= 3) break;
+      seen.add(c.toLowerCase().trim());
+      distractors.push(c);
+    }
+    if (distractors.length === 0) distractors.push("none of these");
+    const options = shuffle([w, ...distractors], random);
     return i >= 0
       ? { rec, kind: "gap", options, prompt: rec.data.example.slice(0, i) + BLANK + rec.data.example.slice(i + w.length) }
       : { rec, kind: "meaning", options, prompt: rec.data.meaning };
   });
+}
+
+function shuffle<T>(items: T[], random: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 export function WordDrill({ questions, onExit, onAgain }: { questions: Question[]; onExit: () => void; onAgain: () => void }) {
@@ -113,7 +134,9 @@ export function WordDrill({ questions, onExit, onAgain }: { questions: Question[
                       (answered ? (
                         <span className="font-semibold text-ballpoint">{answer}</span>
                       ) : (
-                        <span className="mx-1 inline-block w-20 border-b-2 border-ballpoint align-baseline" />
+                        <span className="mx-1 inline-flex min-w-20 items-center justify-center rounded-lg border border-dashed border-ballpoint/70 bg-ballpoint/10 px-2.5 py-0.5 font-mono text-sm font-semibold text-ballpoint align-baseline">
+                          ______
+                        </span>
                       ))}
                   </span>
                 ))

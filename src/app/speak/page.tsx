@@ -27,7 +27,7 @@ export default function SpeakPage() {
   const group = TOPIC_GROUPS.find((g) => (g.topics as readonly string[]).includes(topic))?.name ?? "Your topic";
 
   const rec = useRecorder(MAX_SECONDS);
-  const [speakMode, setSpeakMode] = useState<"free" | "hr">("free");
+  const [speakMode, setSpeakMode] = useState<"topics" | "open" | "hr">("topics");
   const [context, setContext] = useState<ContextPreset>("general");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [speakingQuestion, setSpeakingQuestion] = useState(false);
@@ -38,12 +38,15 @@ export default function SpeakPage() {
 
   const busy = rec.state === "recording" || analyzing;
 
-  function switchSpeakMode(next: "free" | "hr") {
+  function switchSpeakMode(next: "topics" | "open" | "hr") {
     if (busy || next === speakMode) return;
     setSpeakMode(next);
     if (next === "hr") {
       setContext("interview");
       changeTopic(hrQuestionOfTheDay());
+    } else if (next === "open") {
+      setContext("general");
+      reset();
     } else {
       setContext("general");
       changeTopic(topicOfTheDay());
@@ -93,10 +96,13 @@ export default function SpeakPage() {
     setAnalyzing(true);
     setError(null);
     try {
+      const activeQuestion =
+        speakMode === "open" ? "Open free talk (the speaker chose their own topic)" : topic;
+      const savedQuestion = speakMode === "open" ? "Free talk" : topic;
       const form = new FormData();
       const ext = rec.blob.type.includes("mp4") ? "mp4" : rec.blob.type.includes("ogg") ? "ogg" : "webm";
       form.append("audio", rec.blob, `answer.${ext}`);
-      form.append("question", topic);
+      form.append("question", activeQuestion);
       form.append("context", context);
       form.append("hrRound", speakMode === "hr" ? "1" : "0");
       const res = await fetch("/api/speak", { method: "POST", body: form });
@@ -115,7 +121,7 @@ export default function SpeakPage() {
           changes: data.changes,
           tip: data.tip,
           source: "speak",
-          question: topic,
+          question: savedQuestion,
           fillers: data.fillers,
           fluent: data.fluent,
           feedback: data.feedback,
@@ -141,20 +147,25 @@ export default function SpeakPage() {
             <p className="mt-1 text-[15px] text-muted">
               {speakMode === "hr"
                 ? "Practise HR round questions out loud and handle follow-ups."
-                : "Talk for up to a minute. Get feedback on how you said it."}
+                : speakMode === "open"
+                  ? "Speak about anything on your mind for up to a minute."
+                  : "Talk for up to a minute. Get feedback on how you said it."}
             </p>
           </div>
         </div>
 
-        <div className="relative grid grid-cols-2 rounded-2xl bg-sunken p-1">
+        <div className="relative grid grid-cols-3 rounded-2xl bg-sunken p-1">
           <span
             aria-hidden
-            className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/2)] rounded-xl bg-raised shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            style={{ transform: `translateX(${speakMode === "hr" ? 100 : 0}%)` }}
+            className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-raised shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{
+              transform: `translateX(${speakMode === "topics" ? 0 : speakMode === "open" ? 100 : 200}%)`,
+            }}
           />
           {(
             [
-              ["free", "Free talk"],
+              ["topics", "Topics"],
+              ["open", "Free talk"],
               ["hr", "HR Round"],
             ] as const
           ).map(([id, label]) => (
@@ -164,7 +175,7 @@ export default function SpeakPage() {
               disabled={busy}
               onClick={() => switchSpeakMode(id)}
               aria-pressed={speakMode === id}
-              className={`relative rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+              className={`relative rounded-xl px-2 py-2 text-sm font-semibold transition-colors ${
                 speakMode === id ? "text-ink" : "text-muted hover:text-ink"
               } disabled:pointer-events-none`}
             >
@@ -173,36 +184,46 @@ export default function SpeakPage() {
           ))}
         </div>
 
-        {speakMode === "free" && <ContextPills value={context} onChange={setContext} disabled={busy} />}
+        {speakMode !== "hr" && <ContextPills value={context} onChange={setContext} disabled={busy} />}
 
         <section className="panel overflow-hidden">
           {/* Topic */}
           <div className="p-5 pb-4 lg:p-7 lg:pb-5">
             <div className="flex items-center justify-between gap-2">
               <span className="rounded-full bg-pen-soft px-3 py-1 text-xs font-semibold text-pen">
-                {speakMode === "hr" ? "HR Round" : group}
+                {speakMode === "hr" ? "HR Round" : speakMode === "open" ? "Free talk" : group}
               </span>
-              <div className={`flex gap-1 transition-opacity ${busy ? "pointer-events-none opacity-30" : ""}`}>
-                <button
-                  onClick={shuffle}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
-                  aria-label="Random topic"
-                >
-                  <ShuffleIcon /> <span className="hidden sm:inline">Shuffle</span>
-                </button>
-                {speakMode === "free" && (
+              {speakMode !== "open" && (
+                <div className={`flex gap-1 transition-opacity ${busy ? "pointer-events-none opacity-30" : ""}`}>
                   <button
-                    onClick={() => setSheetOpen(true)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-sunken px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
+                    onClick={shuffle}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
+                    aria-label="Random topic"
                   >
-                    <ListIcon /> Topics
+                    <ShuffleIcon /> <span className="hidden sm:inline">Shuffle</span>
                   </button>
-                )}
-              </div>
+                  {speakMode === "topics" && (
+                    <button
+                      onClick={() => setSheetOpen(true)}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-sunken px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-line"
+                    >
+                      <ListIcon /> Topics
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-            <p key={topic} className="rise mt-4 min-h-[4.5rem] text-2xl font-bold leading-snug tracking-tight lg:min-h-24 lg:text-[1.9rem]">
-              {topic}
+            <p
+              key={speakMode === "open" ? "open" : topic}
+              className="rise mt-4 min-h-[4.5rem] text-2xl font-bold leading-snug tracking-tight lg:min-h-24 lg:text-[1.9rem]"
+            >
+              {speakMode === "open" ? "Talk about anything you want." : topic}
             </p>
+            {speakMode === "open" && (
+              <p className="mt-2 text-sm text-muted">
+                Your day, an update for your team, a movie, or an idea. Hit record and speak naturally.
+              </p>
+            )}
             {speakMode === "hr" && (
               <button
                 type="button"

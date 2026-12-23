@@ -288,7 +288,9 @@ export default function PracticePage() {
                       (answered ? (
                         <span className="handfix">{q.answer}</span>
                       ) : (
-                        <span className="mx-1 inline-block w-20 border-b-2 border-pen align-baseline" />
+                        <span className="mx-1 inline-flex min-w-20 items-center justify-center rounded-lg border border-dashed border-pen/70 bg-pen-soft/50 px-2.5 py-0.5 font-mono text-sm font-semibold text-pen align-baseline">
+                          ______
+                        </span>
                       ))}
                   </span>
                 ))
